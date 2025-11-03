@@ -15,6 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { useWallet } from '@solana/wallet-adapter-react';
+import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 
 export default function UpdateProfile() {
   const supabase = createClient();
@@ -24,6 +26,35 @@ export default function UpdateProfile() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [initializing, setInitializing] = useState(true);
+  const [walletLinked, setWalletLinked] = useState(false);
+  const wallet = useWallet();
+
+  const handleLinkWallet = async () => {
+    if (!wallet.publicKey || !wallet.signMessage) {
+      toast.error('Please connect your wallet first');
+      return;
+    }
+  
+    const message = `Link wallet to OpenQuanta account: ${new Date().toISOString()}`;
+    const signature = await wallet.signMessage(new TextEncoder().encode(message));
+    
+    const response = await fetch('/api/wallet/link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        walletAddress: wallet.publicKey.toString(),
+        signature: Buffer.from(signature).toString('base64'),
+        message
+      })
+    });
+  
+    if (response.ok) {
+      toast.success('Wallet linked successfully!');
+      setWalletLinked(true);
+    } else {
+      toast.error('Failed to link wallet');
+    }
+  };
 
   // Fetch current user and profile
   useEffect(() => {
@@ -220,6 +251,17 @@ export default function UpdateProfile() {
             rows={4}
           />
           {errors.bio && <FieldError>{errors.bio}</FieldError>}
+        </Field>
+
+        <Field>
+          <FieldLabel>Solana Wallet</FieldLabel>
+          <div className="flex gap-4 items-center">
+            <WalletMultiButton />
+            {wallet.connected && !walletLinked && (
+              <Button onClick={handleLinkWallet}>Link Wallet</Button>
+            )}
+            {walletLinked && <span className="text-green-500">✓ Linked</span>}
+          </div>
         </Field>
 
         <div className="flex justify-end">
